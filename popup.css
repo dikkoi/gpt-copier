@@ -1,0 +1,60 @@
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  background: #f6f8fb;
+}
+
+.popup {
+  width: 280px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+p {
+  margin: 0 0 4px;
+  color: #374151;
+  min-height: 36px;
+  font-size: 13px;
+}
+
+button {
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:hover {
+  background: #1d4ed8;
+}
+
+#copyLogsBtn {
+  background: #374151;
+}
+
+#copyLogsBtn:hover {
+  background: #1f2937;
+}
+
+#clearLogsBtn {
+  background: #991b1b;
+}
+
+#clearLogsBtn:hover {
+  background: #7f1d1d;
+}
