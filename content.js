@@ -184,16 +184,18 @@
     if (!meta || typeof meta !== "object") return "";
     const title = typeof meta.title === "string" ? meta.title.trim() : "";
     const created = formatTimestamp(meta.createTime);
+    const model = typeof meta.model === "string" ? meta.model.trim() : "";
+    const createdWithModel = created && model ? `${created} · ${model}` : created;
 
-    if (title && created) {
-      return `# ${title}\n${created}\n\n`;
+    if (title && createdWithModel) {
+      return `# ${title}\n${createdWithModel}\n\n`;
     }
 
     if (title) {
       return `# ${title}\n\n`;
     }
 
-    return created ? `${created}\n\n` : "";
+    return createdWithModel ? `${createdWithModel}\n\n` : "";
   }
 
   function getReferenceReplacement(ref) {
@@ -228,6 +230,27 @@
     return "";
   }
 
+  function isCitationReferenceMarker(marker) {
+    return (
+      /[\uE000-\uF8FF]/.test(marker) ||
+      marker.includes("cite") ||
+      /turn\d+\w*search\d+/i.test(marker)
+    );
+  }
+
+  function shouldReplaceContentReference(ref, marker, replacement) {
+    if (!ref || typeof ref !== "object") return false;
+
+    const type = typeof ref.type === "string" ? ref.type : "";
+    if (type === "sources_footnote") return false;
+    if (!marker || !marker.trim()) return false;
+
+    if (isCitationReferenceMarker(marker)) return true;
+    if (!replacement) return false;
+
+    return type === "entity" || type === "image_group";
+  }
+
   function sanitizeMessageText(rawText, refs) {
     let text = String(rawText || "");
     const references = Array.isArray(refs) ? refs : [];
@@ -243,8 +266,8 @@
 
       for (const ref of sorted) {
         const marker = typeof ref.matched_text === "string" ? ref.matched_text : "";
-        if (!marker) continue;
         const replacement = getReferenceReplacement(ref);
+        if (!shouldReplaceContentReference(ref, marker, replacement)) continue;
         text = text.split(marker).join(replacement);
       }
     }
@@ -262,6 +285,7 @@
       title: "",
       createTime: null,
       updateTime: null,
+      model: "",
       sourceUrl: sourceUrl || null,
       fallbackTraversal: false,
       skippedRoles: 0,
@@ -269,6 +293,15 @@
       nonTextSkipped: 0,
       capturedAt: null,
     };
+  }
+
+  function firstNonEmptyString(...values) {
+    for (const value of values) {
+      if (typeof value !== "string") continue;
+      const trimmed = value.trim();
+      if (trimmed) return trimmed;
+    }
+    return "";
   }
 
   function normalizeChatGptConversation(payload, context) {
@@ -284,6 +317,7 @@
     meta.title = typeof payload.title === "string" ? payload.title.trim() : "";
     meta.createTime = typeof payload.create_time === "number" ? payload.create_time : null;
     meta.updateTime = typeof payload.update_time === "number" ? payload.update_time : null;
+    meta.model = firstNonEmptyString(payload.default_model_slug);
 
     const map = new Map(Object.entries(payload.mapping));
     const chain = [];
@@ -330,6 +364,7 @@
     let skippedRoles = 0;
     let hiddenSkipped = 0;
     let nonTextSkipped = 0;
+    let assistantModelCaptured = false;
 
     for (const node of orderedNodes) {
       const msg = node && node.message ? node.message : null;
@@ -339,6 +374,20 @@
       if (role !== "user" && role !== "assistant") {
         skippedRoles += 1;
         continue;
+      }
+
+      if (role === "assistant" && !assistantModelCaptured) {
+        const metadata = msg.metadata && typeof msg.metadata === "object" ? msg.metadata : {};
+        const messageModel = firstNonEmptyString(
+          metadata.resolved_model_slug,
+          metadata.model_slug,
+          metadata.default_model_slug,
+          payload.default_model_slug
+        );
+        if (messageModel) {
+          meta.model = messageModel;
+          assistantModelCaptured = true;
+        }
       }
 
       const isHidden =
@@ -506,6 +555,10 @@
     meta.title = typeof data.title === "string" ? data.title.trim() : "";
     meta.createTime = typeof data.created_at === "number" ? data.created_at : null;
     meta.updateTime = typeof data.updated_at === "number" ? data.updated_at : null;
+    meta.model = firstNonEmptyString(
+      Array.isArray(data.models) ? data.models[0] : "",
+      Array.isArray(data.chat && data.chat.models) ? data.chat.models[0] : ""
+    );
 
     const messagesMap = history.messages;
     const currentId =
@@ -517,12 +570,21 @@
     const turns = [];
     let skippedRoles = 0;
     let nonTextSkipped = 0;
+    let assistantModelCaptured = false;
 
     for (const message of traversal.chain) {
       const role = typeof message.role === "string" ? message.role : "";
       if (role !== "user" && role !== "assistant") {
         skippedRoles += 1;
         continue;
+      }
+
+      if (role === "assistant" && !assistantModelCaptured) {
+        const messageModel = firstNonEmptyString(message.modelName, message.model);
+        if (messageModel) {
+          meta.model = messageModel;
+          assistantModelCaptured = true;
+        }
       }
 
       const text = role === "assistant" ? extractQwenAssistantText(message) : extractQwenUserText(message);
